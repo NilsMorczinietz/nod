@@ -102,8 +102,8 @@ All values are strings.
 ```
 
 `body` is the item's single question when it has one, else its body (or the permission summary),
-at most 700 characters. `agent` picks the notification icon on Android (Claude, Cursor, Gemini, …;
-unknown agents get the Nod mark).
+at most 700 characters. `agent` picks the notification icon on Android and the mark on the desktop island
+(Claude, Cursor, Gemini, …; unknown agents get the Nod mark).
 
 Interactive items are sent with `HIGH` priority and a TTL equal to their remaining
 lifetime; `dismiss` and informational items use `NORMAL`.

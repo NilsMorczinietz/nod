@@ -4,7 +4,7 @@
   references (design/style_references/pushary/user 01–04, 08–11).
 
   States
-  - bar       ~340 × 30. Mark + "Claude Code · project" left; dot + "Needs you" right.
+  - bar       ~340 × 30. Agent mark + "Claude Code · project" left; dot + "Needs you" right.
   - request   ~400 wide card with the decision (see RequestCard, variant island).
   - outcome   After an answer: icon + project, check circle + "Approved" (or
               "Denied"); hides after 2 s.
@@ -24,6 +24,7 @@
   import { onMount } from 'svelte'
   import type { Item } from '@nod/protocol'
   import Glyph from '../components/Glyph.svelte'
+  import AgentMark from '../components/AgentMark.svelte'
   import Mark from '../components/Mark.svelte'
   import RequestCard from '../components/RequestCard.svelte'
   import Segmented from '../components/Segmented.svelte'
@@ -439,7 +440,7 @@
               onclick={onBarClick}
               aria-label="{shown.item.title}: {status.label}"
             >
-              <Mark size={16} />
+              <AgentMark agent={agentName(shown.item)} size={16} />
               <span class="bar-name">
                 {pending
                   ? `${agentName(shown.item)} · ${shown.item.session.project}`
@@ -498,7 +499,7 @@
                   {#each sessions as item (item.id)}
                     <li>
                       <button class="session" onclick={() => api.openMain(item.id)}>
-                        <Mark size={24} />
+                        <AgentMark agent={agentName(item)} size={24} />
                         <span class="session-text">
                           <span class="session-name">{item.session.project}</span>
                           <span class="session-action">

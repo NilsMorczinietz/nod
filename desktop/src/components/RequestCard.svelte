@@ -2,7 +2,7 @@
   A pending request from an agent (Claude Code by default): permission,
   question or plan.
 
-  island  Compact card for the island (references 08/11): 20 px app icon,
+  island  Compact card for the island (references 08/11): 20 px agent mark,
           "Agent - project" over a muted summary, a "Needs you" badge,
           the question, one muted detail line, two equal buttons with their
           shortcuts, and quiet text buttons underneath.
@@ -19,7 +19,7 @@
   import { agentName } from '../lib/status'
   import Badge from './Badge.svelte'
   import CodeBlock from './CodeBlock.svelte'
-  import Mark from './Mark.svelte'
+  import AgentMark from './AgentMark.svelte'
   import Markdown from './Markdown.svelte'
 
   let {
@@ -176,7 +176,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <article class="card {variant}" tabindex="0" aria-label={item.title} {onkeydown}>
   <header>
-    <Mark size={island ? 20 : 32} />
+    <AgentMark agent={agentName(item)} size={island ? 20 : 32} />
     <span class="who">
       <span class="name">{agentName(item)} - {item.session.project}</span>
       {#if summary}<span class="summary" class:mono={!!permission}>{summary}</span>{/if}
