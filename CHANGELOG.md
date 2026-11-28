@@ -6,6 +6,16 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-28
+
+### Changed
+
+- The desktop island shows the agent that asks instead of the Nod icon, like the phone
+  notifications: the Claude mark for Claude Code, and the marks of Cursor, Gemini, Windsurf,
+  Copilot, Cline, Zed, OpenCode, Warp and Mistral on their brand colour. This applies to the
+  request card, the collapsed bar and the overview list. Scripts and unknown agents keep the Nod
+  mark.
+
 ## [0.2.4] - 2026-11-26
 
 ### Fixed
