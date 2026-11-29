@@ -16,6 +16,7 @@
     "allow-check-update",
     "allow-install-update",
     "allow-open-release-notes",
-    "allow-set-prefs"
+    "allow-set-prefs",
+    "allow-list-screens"
   ]
 }

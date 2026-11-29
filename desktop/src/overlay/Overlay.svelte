@@ -28,6 +28,7 @@
   import Mark from '../components/Mark.svelte'
   import RequestCard from '../components/RequestCard.svelte'
   import Segmented from '../components/Segmented.svelte'
+  import { getCurrentWindow } from '@tauri-apps/api/window'
   import { api, events } from '../lib/api'
   import { clock } from '../lib/clock.svelte'
   import { markReady } from '../lib/diagnostics'
@@ -57,6 +58,11 @@
   const COLLAPSE_AFTER_MS = 8000
 
   const hub = new HubStore()
+  /**
+   * With several screens there is one island per screen. The first one plays
+   * the sound and owns the global shortcuts, so neither happens twice.
+   */
+  const leader = getCurrentWindow().label === 'overlay'
 
   let requests = $state<Item[]>([])
   let collapsed = $state(false)
@@ -211,7 +217,7 @@
   // Global shortcuts exist only while a request is on screen.
   let shortcutsOn = false
   $effect(() => {
-    const active = requests.length > 0
+    const active = leader && requests.length > 0
     if (active === shortcutsOn) return
     shortcutsOn = active
     void api.setShortcuts(active).catch(() => undefined)
@@ -357,7 +363,7 @@
           break
         }
         case 'item':
-          if (hub.prefs.sound) chime(message.item.kind)
+          if (leader && hub.prefs.sound) chime(message.item.kind)
           if (message.item.status === 'info') {
             infoQueue.push(message.item)
             playNextInfo()
@@ -381,7 +387,7 @@
       hub.stop()
       timers.forEach(clearTimeout)
       void Promise.all(unlisten).then((fns) => fns.forEach((fn) => fn()))
-      void api.setShortcuts(false).catch(() => undefined)
+      if (leader) void api.setShortcuts(false).catch(() => undefined)
     }
   })
 

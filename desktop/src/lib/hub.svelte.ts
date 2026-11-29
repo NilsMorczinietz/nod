@@ -29,6 +29,8 @@ export class HubStore {
     islandSize: 'default',
     appTheme: 'light',
     islandTheme: 'dark',
+    screens: 'main',
+    selectedScreens: [],
   })
   textScale = $state(1)
   version = $state('')

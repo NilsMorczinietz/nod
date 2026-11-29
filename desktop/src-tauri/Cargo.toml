@@ -36,8 +36,9 @@ fastrand = "2"
 keyring-core = "1"
 windows-native-keyring-store = "1"
 # Same major version as tauri's, so HWND types line up. Used to show the overlay
-# without stealing focus and to detect whether the user is at the PC.
+# without stealing focus, to detect whether the user is at the PC and to name screens.
 windows = { version = "0.62", features = [
+    "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",

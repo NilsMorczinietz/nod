@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OverlayPosition {
-    /// Top centre of the primary monitor ("the Island").
+    /// Top centre of the screen ("the Island").
     #[default]
     Island,
     /// Bottom-right corner, above the taskbar.
@@ -49,7 +49,20 @@ pub enum IslandTheme {
     App,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+/// Which screens the island appears on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScreenChoice {
+    /// The primary monitor.
+    #[default]
+    Main,
+    /// Every connected monitor.
+    All,
+    /// The monitors in `Prefs::selected_screens`.
+    Selected,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
     /// Play a short chime for new cards.
@@ -60,6 +73,9 @@ pub struct Prefs {
     pub island_size: IslandSize,
     pub app_theme: AppTheme,
     pub island_theme: IslandTheme,
+    pub screens: ScreenChoice,
+    /// Windows device names ("\\.\DISPLAY2") for `ScreenChoice::Selected`.
+    pub selected_screens: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -71,6 +87,8 @@ impl Default for Prefs {
             island_size: IslandSize::default(),
             app_theme: AppTheme::default(),
             island_theme: IslandTheme::default(),
+            screens: ScreenChoice::default(),
+            selected_screens: Vec::new(),
         }
     }
 }

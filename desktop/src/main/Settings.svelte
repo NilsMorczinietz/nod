@@ -14,6 +14,8 @@
     OverlayPosition,
     Prefs,
     RoutingMode,
+    ScreenChoice,
+    ScreenInfo,
   } from '../lib/types'
 
   let { hub }: { hub: HubStore } = $props()
@@ -44,8 +46,38 @@
     }
   }
   const setPref = (patch: Partial<Prefs>) => run(() => api.setPrefs({ ...hub.prefs, ...patch }))
+
+  /** Connected screens; reloaded when the window comes back, a screen may have been plugged in. */
+  let screens = $state<ScreenInfo[]>([])
+  const loadScreens = async () => {
+    try {
+      screens = await api.listScreens()
+    } catch {
+      // Keeps the last list; the row only shows with more than one screen anyway.
+    }
+  }
+  $effect(() => void loadScreens())
+  /** Chosen screens that are connected right now. */
+  const chosen = $derived(
+    screens.filter((s) => hub.prefs.selectedScreens.includes(s.id)).map((s) => s.id),
+  )
+  const chooseScreens = (choice: ScreenChoice) => {
+    // Start "Choose" from the main screen, so the island never has nowhere to go.
+    const main = screens.find((s) => s.primary)?.id
+    const selectedScreens =
+      choice === 'selected' && chosen.length === 0 && main
+        ? [...hub.prefs.selectedScreens, main]
+        : hub.prefs.selectedScreens
+    void setPref({ screens: choice, selectedScreens })
+  }
+  const toggleScreen = (id: string, on: boolean) => {
+    const others = hub.prefs.selectedScreens.filter((s) => s !== id)
+    void setPref({ selectedScreens: on ? [...others, id] : others })
+  }
   const explanation = $derived(MODES.find((m) => m.value === hub.settings.mode)?.explanation)
 </script>
+
+<svelte:window onfocus={loadScreens} />
 
 <div class="settings">
   <section class="hero">
@@ -131,6 +163,44 @@
           onchange={(position: OverlayPosition) => setPref({ position })}
         />
       </div>
+      {#if screens.length > 1}
+        <div class="row">
+          <div class="text">
+            <span class="name">Screens</span>
+            <span class="hint">Which screens show requests.</span>
+          </div>
+          <Segmented
+            label="Screens"
+            value={hub.prefs.screens}
+            options={[
+              { value: 'main', label: 'Main screen' },
+              { value: 'all', label: 'All screens' },
+              { value: 'selected', label: 'Choose' },
+            ]}
+            onchange={chooseScreens}
+          />
+        </div>
+        {#if hub.prefs.screens === 'selected'}
+          {#each screens as screen (screen.id)}
+            {@const on = chosen.includes(screen.id)}
+            <div class="row screen">
+              <div class="text">
+                <span class="name">{screen.name}</span>
+                <span class="hint">
+                  {screen.width} × {screen.height}{screen.primary ? ' · Main screen' : ''}
+                </span>
+              </div>
+              <!-- The last chosen screen stays on: requests need somewhere to appear. -->
+              <Toggle
+                label={screen.name}
+                checked={on}
+                disabled={on && chosen.length === 1}
+                onchange={(value) => toggleScreen(screen.id, value)}
+              />
+            </div>
+          {/each}
+        {/if}
+      {/if}
     </div>
   </section>
 
@@ -262,6 +332,11 @@
   }
   .row + .row {
     border-top: 1px solid var(--c-rule);
+  }
+  /* The chosen screens sit under "Screens", indented like a sub-list. */
+  .row.screen {
+    min-height: 56px;
+    padding-left: 36px;
   }
   .text {
     display: grid;

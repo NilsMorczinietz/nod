@@ -10,6 +10,8 @@ export type OverlayPosition = 'island' | 'corner'
 export type IslandSize = 'small' | 'default' | 'large'
 export type AppTheme = 'system' | 'light' | 'dark'
 export type IslandTheme = 'dark' | 'light' | 'app'
+/** Which screens the island appears on. */
+export type ScreenChoice = 'main' | 'all' | 'selected'
 
 export interface Prefs {
   sound: boolean
@@ -18,6 +20,19 @@ export interface Prefs {
   islandSize: IslandSize
   appTheme: AppTheme
   islandTheme: IslandTheme
+  screens: ScreenChoice
+  /** Windows device names ("\\.\DISPLAY2") for `screens: 'selected'`. */
+  selectedScreens: string[]
+}
+
+/** A connected screen (Settings › Screens). */
+export interface ScreenInfo {
+  id: string
+  /** The monitor's own name, or "Built-in display". */
+  name: string
+  primary: boolean
+  width: number
+  height: number
 }
 
 export interface Hub {

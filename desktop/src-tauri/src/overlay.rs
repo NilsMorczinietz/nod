@@ -1,29 +1,88 @@
-//! The always-on-top overlay window that hosts the Island (or the corner stack).
+//! The always-on-top overlay windows that host the Island (or the corner stack).
 //!
-//! The frontend measures what it needs and reports a logical size; a height of
-//! 0 hides the window. The window is anchored according to the user's
-//! position preference. On Windows it is shown without activation, so the
-//! overlay never steals focus from the editor or terminal.
-use std::sync::atomic::{AtomicU64, Ordering};
+//! There is one overlay window per screen the user picked (Settings › Screens).
+//! `overlay` (from tauri.conf.json) always exists and sits on the first of them;
+//! it alone owns the global shortcuts and the sound, so nothing happens twice.
+//! Further screens get `overlay-2`, `overlay-3`, … created on demand.
+//!
+//! Each frontend measures what it needs and reports a logical size; a height of
+//! 0 hides its window. The window is anchored on its screen according to the
+//! user's position preference. On Windows it is shown without activation, so
+//! the overlay never steals focus from the editor or terminal.
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
 
 use crate::error::Result;
+use crate::screens;
 use crate::state::AppState;
 use crate::store::OverlayPosition;
 
+/// The first overlay window; it receives the shortcuts.
 pub const LABEL: &str = "overlay";
 /// Asks the overlay to open the recent-activity overview.
 pub const EVENT_OVERVIEW: &str = "nod://overview";
 /// A revealed window the frontend doesn't claim within this time is hidden again.
 const REVEAL_TIMEOUT: Duration = Duration::from_secs(3);
+/// How often connected screens are checked (plugged in, removed, rearranged).
+const SCREEN_POLL: Duration = Duration::from_secs(3);
 
-/// Counts layout requests from the frontend (see `reveal`).
-static LAYOUTS: AtomicU64 = AtomicU64::new(0);
+/// Layout requests per window (see `reveal`).
+static LAYOUTS: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
+/// The screen (Windows device name) each overlay window belongs to.
+static SCREENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+/// Serialises `sync`, so two runs never create the same window.
+static SYNC: Mutex<()> = Mutex::new(());
 
-fn window(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window(LABEL)
+fn is_overlay(label: &str) -> bool {
+    label == LABEL || label.starts_with("overlay-")
+}
+
+fn label_for(index: usize) -> String {
+    if index == 0 {
+        LABEL.to_owned()
+    } else {
+        format!("{LABEL}-{}", index + 1)
+    }
+}
+
+fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows()
+        .into_values()
+        .filter(|w| is_overlay(w.label()))
+        .collect()
+}
+
+fn layouts(label: &str) -> u64 {
+    LAYOUTS
+        .lock()
+        .expect("layouts lock")
+        .get(label)
+        .copied()
+        .unwrap_or(0)
+}
+
+/// The monitor a window belongs to, falling back to the primary one.
+fn monitor_of(window: &WebviewWindow) -> Result<Option<Monitor>> {
+    let screen = SCREENS
+        .lock()
+        .expect("screens lock")
+        .get(window.label())
+        .cloned();
+    if let Some(screen) = screen
+        && let Some(monitor) = window
+            .available_monitors()?
+            .into_iter()
+            .find(|m| m.name() == Some(&screen))
+    {
+        return Ok(Some(monitor));
+    }
+    Ok(window.primary_monitor()?.or(window.current_monitor()?))
 }
 
 /// Computes the overlay's physical frame. Spacing to the screen edges is
@@ -34,7 +93,7 @@ fn frame(
     width: f64,
     height: f64,
 ) -> Result<Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>> {
-    let Some(monitor) = window.primary_monitor()?.or(window.current_monitor()?) else {
+    let Some(monitor) = monitor_of(window)? else {
         return Ok(None);
     };
     let scale = monitor.scale_factor();
@@ -57,37 +116,47 @@ fn frame(
     )))
 }
 
-/// Shows the overlay (if hidden) so the frontend can render and measure new
+/// The window's current size in logical px.
+fn logical_size(window: &WebviewWindow) -> (f64, f64) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    window
+        .inner_size()
+        .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
+        .unwrap_or((480.0, 120.0))
+}
+
+/// Shows every overlay (if hidden) so the frontends can render and measure new
 /// content; WebView2 doesn't render a hidden window.
-///
+pub fn reveal(app: &AppHandle) {
+    for window in windows(app) {
+        reveal_window(app, &window);
+    }
+}
+
 /// The transparent window catches clicks even where nothing is drawn, so if the
 /// frontend doesn't lay it out soon (still loading, or nothing to show), it is
 /// hidden again instead of sitting invisibly over the top of the screen.
-pub fn reveal(app: &AppHandle) {
-    let Some(window) = window(app) else { return };
-    if platform::is_visible(&window) {
+fn reveal_window(app: &AppHandle, window: &WebviewWindow) {
+    if platform::is_visible(window) {
         return;
     }
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let (width, height) = window
-        .inner_size()
-        .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
-        .unwrap_or((480.0, 120.0));
-    let seen = LAYOUTS.load(Ordering::SeqCst);
-    if place(app, width, height.max(1.0)).is_err() {
+    let (width, height) = logical_size(window);
+    let label = window.label().to_owned();
+    let seen = layouts(&label);
+    if place(app, window, width, height.max(1.0)).is_err() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(REVEAL_TIMEOUT).await;
-        if LAYOUTS.load(Ordering::SeqCst) != seen {
+        if layouts(&label) != seen {
             return;
         }
         let main = app.clone();
         let _ = app.run_on_main_thread(move || {
             // Re-check on the UI thread: a layout may have arrived meanwhile.
-            if LAYOUTS.load(Ordering::SeqCst) == seen
-                && let Some(window) = main.get_webview_window(LABEL)
+            if layouts(&label) == seen
+                && let Some(window) = main.get_webview_window(&label)
             {
                 let _ = platform::hide(&window);
             }
@@ -95,25 +164,28 @@ pub fn reveal(app: &AppHandle) {
     });
 }
 
-/// Opens the overview in the island (from the tray).
+/// Opens the overview in the island (from the tray), on every chosen screen.
 pub fn show_overview(app: &AppHandle) {
     reveal(app);
-    let _ = app.emit_to(LABEL, EVENT_OVERVIEW, ());
+    for window in windows(app) {
+        let _ = app.emit_to(window.label(), EVENT_OVERVIEW, ());
+    }
 }
 
-/// Resizes and anchors the overlay on the frontend's request; a height below 1
+/// Resizes and anchors an overlay on its frontend's request; a height below 1
 /// hides it.
-pub fn layout(app: &AppHandle, width: f64, height: f64) -> Result<()> {
-    LAYOUTS.fetch_add(1, Ordering::SeqCst);
-    place(app, width, height)
+pub fn layout(app: &AppHandle, window: &WebviewWindow, width: f64, height: f64) -> Result<()> {
+    *LAYOUTS
+        .lock()
+        .expect("layouts lock")
+        .entry(window.label().to_owned())
+        .or_default() += 1;
+    place(app, window, width, height)
 }
 
-fn place(app: &AppHandle, width: f64, height: f64) -> Result<()> {
-    let Some(window) = window(app) else {
-        return Ok(());
-    };
+fn place(app: &AppHandle, window: &WebviewWindow, width: f64, height: f64) -> Result<()> {
     if !width.is_finite() || !height.is_finite() || height < 1.0 || width < 1.0 {
-        return platform::hide(&window);
+        return platform::hide(window);
     }
     let position = app
         .state::<AppState>()
@@ -122,35 +194,150 @@ fn place(app: &AppHandle, width: f64, height: f64) -> Result<()> {
         .expect("config lock")
         .prefs
         .position;
-    let Some((origin, size)) = frame(&window, position, width, height)? else {
+    let Some((origin, size)) = frame(window, position, width, height)? else {
         return Ok(());
     };
     // Every move/resize/show makes WebView2 and the GPU driver rebuild the
     // transparent surface; skip calls that would change nothing.
-    if platform::is_visible(&window)
-        && window.outer_position().ok() == Some(origin)
-        && window.outer_size().ok() == Some(size)
-    {
+    let placed =
+        || window.outer_position().ok() == Some(origin) && window.outer_size().ok() == Some(size);
+    if platform::is_visible(window) && placed() {
         return Ok(());
     }
-    platform::show_at(&window, origin, size)
+    platform::show_at(window, origin, size)?;
+    // Moving onto a screen with another scale makes Windows resize the window
+    // to keep its old logical size; the second call puts the frame back.
+    if !placed() {
+        platform::show_at(window, origin, size)?;
+    }
+    Ok(())
 }
 
-/// Makes clicks on the overlay never activate it (buttons work without focus).
+/// Sets up the first overlay and follows the chosen screens from then on.
 pub fn init(app: &AppHandle) -> Result<()> {
-    match window(app) {
-        Some(window) => platform::make_non_activating(&window),
-        None => Ok(()),
+    if let Some(window) = app.get_webview_window(LABEL) {
+        platform::make_non_activating(&window)?;
     }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut last = String::new();
+        loop {
+            // Screens plugged in, removed or rearranged: match the windows again.
+            let current = signature(&app);
+            if current != last {
+                sync(&app, !last.is_empty());
+                last = current;
+            }
+            tokio::time::sleep(SCREEN_POLL).await;
+        }
+    });
+    Ok(())
+}
+
+/// Describes the connected screens; changes when one is added, removed or moved.
+fn signature(app: &AppHandle) -> String {
+    screens::monitors(app)
+        .iter()
+        .map(|m| {
+            let area = m.work_area();
+            format!(
+                "{:?}@{},{} {}x{} {}",
+                m.name(),
+                area.position.x,
+                area.position.y,
+                area.size.width,
+                area.size.height,
+                m.scale_factor()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// Re-matches the overlays after the screen preference changed.
+pub fn screens_changed(app: &AppHandle) {
+    let app = app.clone();
+    // Not inline: creating a window from a synchronous command deadlocks on Windows.
+    tauri::async_runtime::spawn(async move { sync(&app, false) });
+}
+
+/// One overlay window per chosen screen: creates missing ones, closes the rest
+/// and moves visible windows whose screen changed (or all, after the screens
+/// themselves changed).
+fn sync(app: &AppHandle, replace_all: bool) {
+    let _guard = SYNC.lock().expect("sync lock");
+    let prefs = app
+        .state::<AppState>()
+        .config
+        .lock()
+        .expect("config lock")
+        .prefs
+        .clone();
+    let targets: Vec<Option<String>> = screens::targets(app, &prefs)
+        .iter()
+        .map(|m| m.name().cloned())
+        .collect();
+    let count = targets.len().max(1);
+    let wanted: Vec<String> = (0..count).map(label_for).collect();
+
+    for window in windows(app) {
+        if !wanted.iter().any(|label| label == window.label()) {
+            SCREENS.lock().expect("screens lock").remove(window.label());
+            LAYOUTS.lock().expect("layouts lock").remove(window.label());
+            let _ = window.destroy();
+        }
+    }
+
+    for (index, label) in wanted.iter().enumerate() {
+        let screen = targets.get(index).cloned().flatten();
+        let previous = {
+            let mut assigned = SCREENS.lock().expect("screens lock");
+            match &screen {
+                Some(screen) => assigned.insert(label.clone(), screen.clone()),
+                None => assigned.remove(label),
+            }
+        };
+        let window = match app.get_webview_window(label) {
+            Some(window) => window,
+            None => match create(app, label) {
+                Ok(window) => window,
+                Err(error) => {
+                    crate::logger::write("rust", &format!("cannot open overlay {label}: {error}"));
+                    continue;
+                }
+            },
+        };
+        if (replace_all || previous != screen) && platform::is_visible(&window) {
+            let (width, height) = logical_size(&window);
+            let _ = place(app, &window, width, height);
+        }
+    }
+}
+
+/// A further overlay window, configured like `overlay` in tauri.conf.json.
+fn create(app: &AppHandle, label: &str) -> Result<WebviewWindow> {
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("overlay.html".into()))
+        .title("Nod overlay")
+        .inner_size(480.0, 120.0)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .focused(false)
+        .visible(false)
+        .build()?;
+    platform::make_non_activating(&window)?;
+    Ok(window)
 }
 
 /// Gives the island keyboard focus (the user clicked into the reply field),
 /// remembering which window had it.
-pub fn take_focus(app: &AppHandle) -> Result<()> {
-    match window(app) {
-        Some(window) => platform::take_focus(&window),
-        None => Ok(()),
-    }
+pub fn take_focus(window: &WebviewWindow) -> Result<()> {
+    platform::take_focus(window)
 }
 
 /// Hands keyboard focus back to the window that had it before.

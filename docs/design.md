@@ -44,7 +44,8 @@ Nod is calm, precise and quiet until it needs you. Tokens live in
 
 ### Windows: the island
 
-A black, notch-like surface attached to the top centre of the primary monitor
+A black, notch-like surface attached to the top centre of the primary monitor (or of every screen chosen in
+Settings › Screens; one island per screen)
 (references: `design/style_references/pushary/user/01–05`).
 
 | State     | Content                                                                                                                                                                                                                                                                                                |

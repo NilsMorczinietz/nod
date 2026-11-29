@@ -8,6 +8,7 @@ mod main_window;
 mod overlay;
 mod presence;
 mod relay;
+mod screens;
 mod session;
 mod shortcuts;
 mod state;
@@ -74,6 +75,7 @@ pub fn run() {
             commands::install_update,
             commands::open_release_notes,
             commands::set_prefs,
+            commands::list_screens,
             commands::overlay_layout,
             commands::open_main,
         ])
@@ -85,7 +87,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     logger::init(app);
     let config_file = ConfigFile::new(&app.path().app_config_dir()?);
     let config = config_file.load();
-    let prefs = config.prefs;
+    let autostart = config.prefs.autostart;
     let (credentials, receiver) = watch::channel(None);
 
     let state = AppState {
@@ -108,7 +110,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
     tray::build(app)?;
     overlay::init(app)?;
-    commands::sync_autostart(app, prefs.autostart);
+    commands::sync_autostart(app, autostart);
     relay::stream::spawn(app.clone(), receiver);
     updater::spawn(app.clone());
 

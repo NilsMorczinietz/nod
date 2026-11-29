@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "install_update",
     "open_release_notes",
     "set_prefs",
+    "list_screens",
     "overlay_layout",
     "open_main",
 ];

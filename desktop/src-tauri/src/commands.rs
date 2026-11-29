@@ -10,7 +10,7 @@ use crate::session::require_credentials;
 use crate::state::{AppState, EVENT_MESSAGE, Snapshot, emit_snapshot};
 use crate::store::Prefs;
 use crate::updater::{self, UpdateInfo};
-use crate::{main_window, overlay, session, shortcuts, tray};
+use crate::{main_window, overlay, screens, session, shortcuts, tray};
 
 #[tauri::command]
 pub fn snapshot(state: State<'_, AppState>) -> Snapshot {
@@ -100,8 +100,8 @@ pub fn log_error(window: tauri::WebviewWindow, message: String) {
 
 /// The user clicked into the island's reply field.
 #[tauri::command]
-pub fn focus_island(app: AppHandle) -> Result<()> {
-    overlay::take_focus(&app)
+pub fn focus_island(window: tauri::WebviewWindow) -> Result<()> {
+    overlay::take_focus(&window)
 }
 
 /// Reply sent or cancelled: give focus back to the previous window.
@@ -118,19 +118,36 @@ pub fn set_shortcuts(app: AppHandle, active: bool) -> Result<()> {
 
 #[tauri::command]
 pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, prefs: Prefs) -> Result<Prefs> {
-    {
+    let screens_changed = {
         let mut config = state.config.lock().expect("config lock");
-        config.prefs = prefs;
+        let changed = config.prefs.screens != prefs.screens
+            || config.prefs.selected_screens != prefs.selected_screens;
+        config.prefs = prefs.clone();
         state.config_file.save(&config)?;
-    }
+        changed
+    };
     sync_autostart(&app, prefs.autostart);
+    if screens_changed {
+        overlay::screens_changed(&app);
+    }
     emit_snapshot(&app);
     Ok(prefs)
 }
 
+/// The connected screens for Settings › Screens.
 #[tauri::command]
-pub fn overlay_layout(app: AppHandle, width: f64, height: f64) -> Result<()> {
-    overlay::layout(&app, width, height)
+pub fn list_screens(app: AppHandle) -> Vec<screens::Screen> {
+    screens::list(&app)
+}
+
+#[tauri::command]
+pub fn overlay_layout(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    width: f64,
+    height: f64,
+) -> Result<()> {
+    overlay::layout(&app, &window, width, height)
 }
 
 #[tauri::command]

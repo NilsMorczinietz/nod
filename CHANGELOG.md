@@ -6,6 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Choose which screens show requests on the desktop (Settings › Screens): the main screen, all
+  screens, or a selection. Each chosen screen gets its own island; answering on one clears the
+  others, and the sound and the Ctrl+Shift+Y/N shortcuts still fire only once. Screens are listed
+  by their monitor names, and Nod follows screens being plugged in or removed. If none of the
+  chosen screens is connected, requests appear on the main screen.
+
 ## [0.2.5] - 2026-11-28
 
 ### Changed

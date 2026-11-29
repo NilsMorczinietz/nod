@@ -9,6 +9,7 @@ import type {
   ResolveInput,
   RoutingMode,
   ResolveOutcome,
+  ScreenInfo,
   Snapshot,
   StreamMessage,
   UpdateInfo,
@@ -24,6 +25,7 @@ export const api = {
   setMode: (mode: RoutingMode) => invoke<HubSettings>('set_mode', { mode }),
   setShortcuts: (active: boolean) => invoke<void>('set_shortcuts', { active }),
   setPrefs: (prefs: Prefs) => invoke<Prefs>('set_prefs', { prefs }),
+  listScreens: () => invoke<ScreenInfo[]>('list_screens'),
   overlayLayout: (width: number, height: number) =>
     invoke<void>('overlay_layout', { width, height }),
   openMain: (itemId?: string) => invoke<void>('open_main', { itemId: itemId ?? null }),
