@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-29
+
 ### Added
 
 - Choose which screens show requests on the desktop (Settings › Screens): the main screen, all
