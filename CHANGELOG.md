@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-01
+
 ### Fixed
 
 - Turns that end with plain instructions no longer get Yes/No buttons on your devices. "noch
