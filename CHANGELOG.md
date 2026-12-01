@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Turns that end with plain instructions no longer get Yes/No buttons on your devices. "noch
+  offen" now counts only as a to-do list ("Noch offen für dich: …"), not as in "wenn das Fenster
+  noch offen ist", and "kann/soll ich" only at the start of a sentence or clause.
+
 ## [0.2.6] - 2026-11-29
 
 ### Added

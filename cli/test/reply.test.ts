@@ -36,6 +36,20 @@ describe('pendingQuestion', () => {
     assert.equal(pendingQuestion('Ich melde mich, sobald der Build fertig ist.'), null)
     assert.equal(pendingQuestion('Der Agent hat mir den Bericht geschickt. Alles grün.'), null)
     assert.equal(pendingQuestion('The CLI now tells you which device answered.'), null)
+    assert.equal(
+      pendingQuestion(
+        'Du kannst jetzt einen Probeanruf machen. Wenn ein Browserfenster der Konsole noch offen ist, ' +
+          'lade es einmal hart neu, sonst läuft dort noch das alte Frontend.',
+      ),
+      null,
+    )
+    assert.equal(pendingQuestion('Jetzt kann ich bestätigen, dass der Fehler weg ist.'), null)
+  })
+
+  it('still detects to-do lists and clause-initial offers', () => {
+    assert.ok(pendingQuestion('Noch offen: den Keystore anlegen.'))
+    assert.ok(pendingQuestion('Wenn du magst, kann ich das gleich mitmachen.'))
+    assert.ok(pendingQuestion('Kann ich den Branch löschen.'))
   })
 
   it('ignores questions that are not in the last paragraph', () => {

@@ -10,7 +10,8 @@ import { clipMiddle, markdownTail } from './summarize.ts'
 
 /** Phrases that ask for a decision even without a question mark. */
 const ASKING_PHRASES = [
-  /\b(soll|sollen|darf|kann) ich\b/i,
+  // Only at the start of a sentence or clause: "Jetzt kann ich bestätigen, …" states something.
+  /(?:^|,\s*)(soll|sollen|darf|kann) ich\b/i,
   /\b(willst|möchtest|magst) du\b/i,
   /\bsag(e)? (mir )?bescheid\b/i,
   /\bgib (mir )?bescheid\b/i,
@@ -26,7 +27,9 @@ const ASKING_PHRASES = [
   // Open offers and to-dos for the user.
   /\b(wenn|falls) du (willst|möchtest|magst|es willst)\b/i,
   /\bif you(?:'d| would)? (want|like|prefer)\b/i,
-  /\bnoch offen\b/i,
+  // A to-do list ("Noch offen für dich: …", "Noch offen: …"), not "wenn das Fenster noch offen ist".
+  /\b(noch )?offen für dich\b/i,
+  /\bnoch offen\s*:/i,
   /\b(still )?(open|pending|left) for you\b/i,
 ]
 
