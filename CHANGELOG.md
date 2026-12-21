@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-21
+
 ### Fixed
 
 - When Claude asks several questions at once, Nod now shows every question with its own answers
