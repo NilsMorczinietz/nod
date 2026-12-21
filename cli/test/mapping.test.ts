@@ -99,6 +99,61 @@ describe('AskUserQuestion', () => {
     })
     assert.equal(out.hookSpecificOutput.updatedInput.questions.length, 1)
   })
+
+  it('keeps every question when Claude asks several at once', () => {
+    const several: HookInput = {
+      ...input,
+      tool_input: {
+        questions: [
+          {
+            question: 'Which stack?',
+            header: 'Stack',
+            multiSelect: false,
+            options: [{ label: 'Kotlin' }, { label: 'Rust' }],
+          },
+          {
+            question: 'Which tests?',
+            header: 'Tests',
+            multiSelect: true,
+            options: [{ label: 'Unit' }, { label: 'E2E' }],
+          },
+          {
+            question: 'Ship today?',
+            header: 'Ship',
+            multiSelect: false,
+            options: [{ label: 'Yes' }, { label: 'No' }],
+          },
+        ],
+      },
+    }
+    const item = toNewItem(several, ctx)!
+    assert.equal(item.title, 'Claude has 3 questions')
+    assert.equal(item.body, 'Which stack?\nWhich tests?\nShip today?')
+    assert.deepEqual(
+      item.questions?.map((q) => [q.question, q.multiSelect, q.options.length]),
+      [
+        ['Which stack?', false, 2],
+        ['Which tests?', true, 2],
+        ['Ship today?', false, 2],
+      ],
+    )
+    const out = toHookOutput(
+      several,
+      resolved(item, {
+        decision: 'answer',
+        answers: {
+          'Which stack?': ['Rust'],
+          'Which tests?': ['Unit', 'E2E'],
+          'Ship today?': ['No'],
+        },
+      }),
+    ) as any
+    assert.deepEqual(out.hookSpecificOutput.updatedInput.answers, {
+      'Which stack?': 'Rust',
+      'Which tests?': 'Unit, E2E',
+      'Ship today?': 'No',
+    })
+  })
 })
 
 describe('ExitPlanMode', () => {

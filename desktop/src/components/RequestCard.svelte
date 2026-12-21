@@ -53,7 +53,25 @@
   const replyQuestion = $derived(
     questions.length === 1 && questions[0]!.allowText ? questions[0]! : null,
   )
-  const summary = $derived(replyQuestion ? '' : (permission?.summary ?? item.body ?? ''))
+  /** Several questions each get their own heading, so the header names none of them. */
+  const summary = $derived(
+    replyQuestion || questions.length > 1 ? '' : (permission?.summary ?? item.body ?? ''),
+  )
+  /**
+   * Several questions in the island: one at a time ("2 of 3"), so the island stays small.
+   * The main window lists them all.
+   */
+  let step = $state(0)
+  const stepped = $derived(
+    island && item.kind === 'question' && !replyQuestion && questions.length > 1,
+  )
+  const shownQuestions = $derived(stepped ? questions.slice(step, step + 1) : questions)
+  const lastStep = $derived(!stepped || step >= questions.length - 1)
+  const answered = (question: string) => (selections[question]?.length ?? 0) > 0
+  const currentAnswered = $derived(!stepped || answered(questions[step]?.question ?? ''))
+  const next = () => {
+    if (!lastStep && currentAnswered) step += 1
+  }
   /** The command (or diff) as code; in the island only behind "Show details". */
   const code = $derived.by(() => {
     if (!permission) return null
@@ -64,6 +82,7 @@
   /** One muted line under the question. */
   const detail = $derived.by(() => {
     if (item.kind === 'question') {
+      if (questions.length > 1) return null
       const first = questions[0]?.question
       return first && first !== item.title ? first : null
     }
@@ -85,6 +104,8 @@
         ? current.filter((l) => l !== label)
         : [...current, label]
       : [label]
+    // Picking the one answer of a single-choice question moves on to the next.
+    if (stepped && !multi && !lastStep && questions[step]?.question === question) step += 1
   }
 
   const send = async (input: ResolveInput) => {
@@ -149,6 +170,7 @@
   export const approve = () => {
     if (replyQuestion) choose(replyQuestion.options[0]?.label)
     else if (item.kind !== 'question') void send({ decision: 'allow' })
+    else if (!lastStep) next()
     else if (canSend) void send({ decision: 'answer', answers: $state.snapshot(selections) })
   }
 
@@ -229,7 +251,19 @@
   {/if}
 
   {#if item.kind === 'question' && !replyQuestion}
-    {#each questions as q (q.question)}
+    {#each shownQuestions as q, i (q.question)}
+      {@const number = (stepped ? step : 0) + i + 1}
+      {#if questions.length > 1 || q.multiSelect}
+        <div class="q-head">
+          {#if questions.length > 1}
+            <p class="q-meta">
+              {q.header ? `${q.header} · ` : ''}{number} of {questions.length}
+            </p>
+            <p class="q-text">{q.question}</p>
+          {/if}
+          {#if q.multiSelect}<p class="q-meta">Pick one or more</p>{/if}
+        </div>
+      {/if}
       <div class="options" role="group" aria-label={q.question}>
         {#each q.options as option (option.label)}
           {@const selected = selections[q.question]?.includes(option.label) ?? false}
@@ -296,16 +330,19 @@
       </button>
       <button
         class="btn primary"
-        disabled={busy || (item.kind === 'question' && !canSend)}
+        disabled={busy || (item.kind === 'question' && (lastStep ? !canSend : !currentAnswered))}
         onclick={approve}
       >
-        {labels.approve}
+        {lastStep ? labels.approve : 'Next'}
         {#if island}<kbd>Ctrl+Shift+Y</kbd>{/if}
       </button>
     </div>
   {/if}
 
   <div class="links">
+    {#if stepped && step > 0}
+      <button class="btn text" disabled={busy} onclick={() => (step -= 1)}>Back</button>
+    {/if}
     {#if labels.reason && !reasoning}
       <button class="btn text" onclick={() => (reasoning = true)}>{labels.reason}</button>
     {/if}
@@ -479,6 +516,22 @@
   .options {
     display: grid;
     gap: 2px;
+  }
+  .q-head {
+    display: grid;
+    gap: 2px;
+    margin-top: 4px;
+  }
+  .q-head p {
+    margin: 0;
+  }
+  .q-meta {
+    font-size: 0.92em;
+    color: var(--c-muted-foreground);
+  }
+  .q-text {
+    font-weight: 500;
+    line-height: 1.35;
   }
   .option {
     display: flex;

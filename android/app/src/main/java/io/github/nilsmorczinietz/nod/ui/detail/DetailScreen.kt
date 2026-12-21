@@ -159,9 +159,17 @@ fun DetailScreen(
                     }
                 }
                 ItemKind.Question -> Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    current.questions.orEmpty().forEachIndexed { index, question ->
+                    val questions = current.questions.orEmpty()
+                    questions.forEachIndexed { index, question ->
                         QuestionBlock(
                             question = question,
+                            // Several questions: "Stack · 2 of 3" above each, so none reads as part of another.
+                            position = if (questions.size > 1) {
+                                val count = stringResource(R.string.question_position, index + 1, questions.size)
+                                if (question.header.isBlank()) count else "${question.header} · $count"
+                            } else {
+                                null
+                            },
                             selected = selections[index].orEmpty() + current.resolution?.answers?.get(question.question).orEmpty(),
                             enabled = current.status == ItemStatus.Pending,
                             onToggle = { label -> viewModel.toggle(index, label, question.multiSelect) },
@@ -193,12 +201,14 @@ private fun LoadingSkeleton() {
 @Composable
 private fun QuestionBlock(
     question: Question,
+    position: String?,
     selected: Set<String>,
     enabled: Boolean,
     onToggle: (String) -> Unit,
 ) {
     val colors = NodTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        position?.let { Text(it, style = NodType.xs, color = colors.mutedForeground) }
         Text(question.question, style = NodType.heading, color = colors.foreground)
         if (question.multiSelect) {
             Text(stringResource(R.string.question_multi_hint), style = NodType.xs, color = colors.mutedForeground)

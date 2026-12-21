@@ -44,6 +44,7 @@
 
     <!-- Detail -->
     <string name="question_multi_hint">Pick one or more</string>
+    <string name="question_position">%1$d of %2$d</string>
     <string name="detail_answered_on">Answered on %1$s</string>
     <string name="detail_full_message">Full message</string>
 

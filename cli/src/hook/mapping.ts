@@ -67,14 +67,18 @@ export const toNewItem = (input: HookInput, ctx: MappingContext): NewItem | null
         const questions = parseQuestions(input.tool_input)
         if (questions.length === 0) return null
         const first = questions[0]!
+        // Several questions: the title counts them and the body lists every one, so the
+        // notification and the inbox show all of them instead of just the first.
         return {
           kind: 'question',
           session,
-          title: first.header ? `${first.header}?` : 'Claude has a question',
-          body:
+          title:
             questions.length > 1
-              ? `${first.question} (+${questions.length - 1} more)`
-              : first.question,
+              ? `Claude has ${questions.length} questions`
+              : first.header
+                ? `${first.header}?`
+                : 'Claude has a question',
+          body: questions.map((q) => q.question).join('\n'),
           ttlSeconds,
           questions,
         }

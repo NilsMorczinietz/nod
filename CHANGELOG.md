@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- When Claude asks several questions at once, Nod now shows every question with its own answers
+  instead of only the first question followed by all options. The desktop island walks through
+  them one at a time ("Stack · 1 of 3", Next/Back); the main window and the Android app list them
+  all, and the notification names every question.
+
 ## [0.2.7] - 2026-12-01
 
 ### Fixed
