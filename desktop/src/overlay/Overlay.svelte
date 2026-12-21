@@ -351,6 +351,25 @@
       : `inset(0 ${dx / 2}px ${dy}px ${dx / 2}px round 0 0 ${radius}px ${radius}px)`
   })
 
+  /**
+   * The visible island (logical px), so clicks beside it reach the windows
+   * underneath: the transparent window around it is much larger (shadow room,
+   * widest card, resize steps). Follows the morph, at most once per frame.
+   */
+  let hitSent = ''
+  $effect(() => {
+    const w = Math.min(boxW, visibleW.current) * zoom
+    const h = Math.min(boxH, visibleH.current) * zoom
+    const right = corner ? SIDE_PAD * zoom : 0
+    const bottom = corner ? CORNER_GAP * zoom : 0
+    const key = [w, h, right, bottom].map((v) => Math.round(v)).join(',')
+    if (key === hitSent) return
+    hitSent = key
+    void api.overlayHit(w, h, right, bottom).catch(() => {
+      if (hitSent === key) hitSent = ''
+    })
+  })
+
   $effect(() => clock.use())
 
   onMount(() => {

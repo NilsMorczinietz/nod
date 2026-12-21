@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Clicks right beside or just below the desktop island reach the windows underneath again. The
+  overlay window is larger than the visible island (room for its shadow and the widest card) and
+  used to swallow every click in that area; now it only takes clicks over the island itself.
+
 ## [0.2.8] - 2026-12-21
 
 ### Fixed

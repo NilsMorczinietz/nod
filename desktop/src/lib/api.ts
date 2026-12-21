@@ -28,6 +28,8 @@ export const api = {
   listScreens: () => invoke<ScreenInfo[]>('list_screens'),
   overlayLayout: (width: number, height: number) =>
     invoke<void>('overlay_layout', { width, height }),
+  overlayHit: (width: number, height: number, right: number, bottom: number) =>
+    invoke<void>('overlay_hit', { width, height, right, bottom }),
   openMain: (itemId?: string) => invoke<void>('open_main', { itemId: itemId ?? null }),
   checkUpdate: () => invoke<UpdateInfo | null>('check_update'),
   installUpdate: () => invoke<void>('install_update'),

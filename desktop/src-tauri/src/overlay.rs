@@ -9,6 +9,10 @@
 //! 0 hides its window. The window is anchored on its screen according to the
 //! user's position preference. On Windows it is shown without activation, so
 //! the overlay never steals focus from the editor or terminal.
+//!
+//! The window is larger than the island (room for the shadow, the widest card
+//! and the resize steps). Each frontend also reports the island's visible size,
+//! and clicks outside it pass through to whatever lies underneath.
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -31,6 +35,8 @@ pub const EVENT_OVERVIEW: &str = "nod://overview";
 const REVEAL_TIMEOUT: Duration = Duration::from_secs(3);
 /// How often connected screens are checked (plugged in, removed, rearranged).
 const SCREEN_POLL: Duration = Duration::from_secs(3);
+/// How often the cursor is checked against the visible islands.
+const HIT_POLL: Duration = Duration::from_millis(30);
 
 /// Layout requests per window (see `reveal`).
 static LAYOUTS: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
@@ -38,6 +44,56 @@ static LAYOUTS: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::d
 static SCREENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
 /// Serialises `sync`, so two runs never create the same window.
 static SYNC: Mutex<()> = Mutex::new(());
+/// The visible island per window (see `set_hit`). No entry: the whole window
+/// takes clicks, as it did before the frontend reported anything.
+static HITS: LazyLock<Mutex<HashMap<String, Hit>>> = LazyLock::new(Default::default);
+
+/// Where the island is drawn inside its window, in logical px.
+#[derive(Clone, Copy, Debug)]
+struct Hit {
+    width: f64,
+    height: f64,
+    /// Corner position only: distance from the window's right and bottom edges.
+    right: f64,
+    bottom: f64,
+    position: OverlayPosition,
+}
+
+impl Hit {
+    /// The island's rectangle in screen pixels for a window at `frame`
+    /// (left, top, right, bottom) with the given scale.
+    fn rect(&self, frame: (i32, i32, i32, i32), scale: f64) -> (f64, f64, f64, f64) {
+        let (left, top, right, bottom) = (
+            f64::from(frame.0),
+            f64::from(frame.1),
+            f64::from(frame.2),
+            f64::from(frame.3),
+        );
+        let (w, h) = (self.width * scale, self.height * scale);
+        match self.position {
+            // Hangs from the top edge, centred.
+            OverlayPosition::Island => {
+                let x = left + (right - left - w) / 2.0;
+                (x, top, x + w, top + h)
+            }
+            OverlayPosition::Corner => {
+                let x = right - self.right * scale - w;
+                let y = bottom - self.bottom * scale - h;
+                (x, y, x + w, y + h)
+            }
+        }
+    }
+
+    /// Whether the cursor at `point` (screen pixels) is over the island.
+    fn contains(&self, frame: (i32, i32, i32, i32), scale: f64, point: (i32, i32)) -> bool {
+        if self.width < 1.0 || self.height < 1.0 {
+            return false;
+        }
+        let (x0, y0, x1, y1) = self.rect(frame, scale);
+        let (x, y) = (f64::from(point.0), f64::from(point.1));
+        x >= x0 && x < x1 && y >= y0 && y < y1
+    }
+}
 
 fn is_overlay(label: &str) -> bool {
     label == LABEL || label.starts_with("overlay-")
@@ -183,17 +239,67 @@ pub fn layout(app: &AppHandle, window: &WebviewWindow, width: f64, height: f64) 
     place(app, window, width, height)
 }
 
-fn place(app: &AppHandle, window: &WebviewWindow, width: f64, height: f64) -> Result<()> {
-    if !width.is_finite() || !height.is_finite() || height < 1.0 || width < 1.0 {
-        return platform::hide(window);
-    }
-    let position = app
-        .state::<AppState>()
+fn position(app: &AppHandle) -> OverlayPosition {
+    app.state::<AppState>()
         .config
         .lock()
         .expect("config lock")
         .prefs
-        .position;
+        .position
+}
+
+/// Records the island's visible size (logical px) inside `window`; for the
+/// corner position also its distance from the window's right and bottom edges.
+/// A size of 0 lets every click through.
+pub fn set_hit(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    width: f64,
+    height: f64,
+    right: f64,
+    bottom: f64,
+) {
+    let finite = |v: f64| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    let hit = Hit {
+        width: finite(width),
+        height: finite(height),
+        right: finite(right),
+        bottom: finite(bottom),
+        position: position(app),
+    };
+    HITS.lock()
+        .expect("hits lock")
+        .insert(window.label().to_owned(), hit);
+}
+
+/// Lets clicks beside the island reach the windows underneath: every visible
+/// overlay takes the mouse only while the cursor is over its island.
+fn follow_cursor(app: &AppHandle) {
+    let Some(cursor) = platform::cursor() else {
+        return;
+    };
+    for window in windows(app) {
+        if !platform::is_visible(&window) {
+            continue;
+        }
+        let hit = HITS.lock().expect("hits lock").get(window.label()).copied();
+        let Some(hit) = hit else { continue };
+        let Some((frame, scale)) = platform::frame(&window) else {
+            continue;
+        };
+        let pass = !hit.contains(frame, scale, cursor);
+        if platform::passes_clicks(&window) != pass {
+            let target = window.clone();
+            let _ = app.run_on_main_thread(move || platform::pass_clicks(&target, pass));
+        }
+    }
+}
+
+fn place(app: &AppHandle, window: &WebviewWindow, width: f64, height: f64) -> Result<()> {
+    if !width.is_finite() || !height.is_finite() || height < 1.0 || width < 1.0 {
+        return platform::hide(window);
+    }
+    let position = position(app);
     let Some((origin, size)) = frame(window, position, width, height)? else {
         return Ok(());
     };
@@ -218,8 +324,9 @@ pub fn init(app: &AppHandle) -> Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         platform::make_non_activating(&window)?;
     }
-    let app = app.clone();
+    let screens_app = app.clone();
     tauri::async_runtime::spawn(async move {
+        let app = screens_app;
         let mut last = String::new();
         loop {
             // Screens plugged in, removed or rearranged: match the windows again.
@@ -231,6 +338,15 @@ pub fn init(app: &AppHandle) -> Result<()> {
             tokio::time::sleep(SCREEN_POLL).await;
         }
     });
+    if platform::CLICK_THROUGH {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                follow_cursor(&app);
+                tokio::time::sleep(HIT_POLL).await;
+            }
+        });
+    }
     Ok(())
 }
 
@@ -284,6 +400,7 @@ fn sync(app: &AppHandle, replace_all: bool) {
         if !wanted.iter().any(|label| label == window.label()) {
             SCREENS.lock().expect("screens lock").remove(window.label());
             LAYOUTS.lock().expect("layouts lock").remove(window.label());
+            HITS.lock().expect("hits lock").remove(window.label());
             let _ = window.destroy();
         }
     }
@@ -350,19 +467,67 @@ mod platform {
     use std::sync::Mutex;
 
     use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
-        HWND_TOPMOST, IsWindowVisible, SET_WINDOW_POS_FLAGS, SW_HIDE, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        WS_EX_NOACTIVATE,
+        GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+        GetWindowThreadProcessId, HWND_TOPMOST, IsWindowVisible, SET_WINDOW_POS_FLAGS, SW_HIDE,
+        SWP_NOACTIVATE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+        ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
     };
 
     use crate::error::Result;
 
     /// The window that had focus before the island took it (as a raw handle).
     static PREVIOUS: Mutex<Option<isize>> = Mutex::new(None);
+
+    pub const CLICK_THROUGH: bool = true;
+    /// Windows skips a window in hit testing only with both bits (as Electron's
+    /// and tao's "ignore cursor events" do); other style bits stay untouched.
+    const PASS_THROUGH: isize = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
+
+    /// The cursor in screen pixels.
+    pub fn cursor() -> Option<(i32, i32)> {
+        let mut point = POINT::default();
+        // SAFETY: writes into the local POINT.
+        unsafe { GetCursorPos(&mut point) }.ok()?;
+        Some((point.x, point.y))
+    }
+
+    /// The window's frame (left, top, right, bottom) in screen pixels, and its scale.
+    pub fn frame(window: &WebviewWindow) -> Option<((i32, i32, i32, i32), f64)> {
+        let hwnd = window.hwnd().ok()?;
+        let mut rect = RECT::default();
+        // SAFETY: writes into the local RECT.
+        unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+        let scale = window.scale_factor().ok()?;
+        Some(((rect.left, rect.top, rect.right, rect.bottom), scale))
+    }
+
+    pub fn passes_clicks(window: &WebviewWindow) -> bool {
+        window.hwnd().is_ok_and(|hwnd| {
+            // SAFETY: reads a style of our own window.
+            let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+            style & PASS_THROUGH == PASS_THROUGH
+        })
+    }
+
+    /// Lets clicks through the whole window (`true`) or takes them again.
+    pub fn pass_clicks(window: &WebviewWindow, pass: bool) {
+        let Ok(hwnd) = window.hwnd() else { return };
+        // SAFETY: plain style bit update on our own window (on its UI thread).
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let next = if pass {
+                style | PASS_THROUGH
+            } else {
+                style & !PASS_THROUGH
+            };
+            if next != style {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            }
+        }
+    }
 
     pub fn make_non_activating(window: &WebviewWindow) -> Result<()> {
         let hwnd = window.hwnd()?;
@@ -432,6 +597,9 @@ mod platform {
         let show = if is_visible(window) {
             SET_WINDOW_POS_FLAGS(0)
         } else {
+            // A window that becomes visible while layered may stay blank; it
+            // appears clickable and lets clicks through again on the next poll.
+            pass_clicks(window, false);
             SWP_SHOWWINDOW
         };
         // One call: move, resize, raise to topmost and show – without activating.
@@ -466,6 +634,23 @@ mod platform {
     use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
     use crate::error::Result;
+
+    /// Click-through is only implemented on Windows.
+    pub const CLICK_THROUGH: bool = false;
+
+    pub fn cursor() -> Option<(i32, i32)> {
+        None
+    }
+
+    pub fn frame(_window: &WebviewWindow) -> Option<((i32, i32, i32, i32), f64)> {
+        None
+    }
+
+    pub fn passes_clicks(_window: &WebviewWindow) -> bool {
+        false
+    }
+
+    pub fn pass_clicks(_window: &WebviewWindow, _pass: bool) {}
 
     pub fn make_non_activating(_window: &WebviewWindow) -> Result<()> {
         Ok(())

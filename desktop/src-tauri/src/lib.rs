@@ -77,6 +77,7 @@ pub fn run() {
             commands::set_prefs,
             commands::list_screens,
             commands::overlay_layout,
+            commands::overlay_hit,
             commands::open_main,
         ])
         .run(tauri::generate_context!())

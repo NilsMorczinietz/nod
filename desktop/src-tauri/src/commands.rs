@@ -150,6 +150,20 @@ pub fn overlay_layout(
     overlay::layout(&app, &window, width, height)
 }
 
+/// The island's visible size inside the overlay window (logical px), so clicks
+/// beside it reach the windows underneath; `right`/`bottom` place it in the corner.
+#[tauri::command]
+pub fn overlay_hit(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    width: f64,
+    height: f64,
+    right: f64,
+    bottom: f64,
+) {
+    overlay::set_hit(&app, &window, width, height, right, bottom);
+}
+
 #[tauri::command]
 pub fn open_main(app: AppHandle, item_id: Option<String>) {
     match item_id {

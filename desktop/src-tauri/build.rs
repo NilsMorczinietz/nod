@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "set_prefs",
     "list_screens",
     "overlay_layout",
+    "overlay_hit",
     "open_main",
 ];
 
