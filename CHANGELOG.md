@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-21
+
 ### Added
 
 - The desktop app warns when a machine still runs an older Nod CLI than the app and asks to run
