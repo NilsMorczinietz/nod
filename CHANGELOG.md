@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-21
+
 ### Fixed
 
 - Clicks right beside or just below the desktop island reach the windows underneath again. The
