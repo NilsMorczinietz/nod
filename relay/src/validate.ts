@@ -87,6 +87,7 @@ export const parseNewItem = (input: unknown): NewItem => {
       project: string(session.project, 'session.project', 100),
       cwd: string(session.cwd, 'session.cwd', 500),
       host: string(session.host, 'session.host', 100),
+      cliVersion: optionalString(session.cliVersion, 'session.cliVersion', 40),
     },
     title: string(body.title, 'title', 200),
     body: optionalString(body.body, 'body', 4000),

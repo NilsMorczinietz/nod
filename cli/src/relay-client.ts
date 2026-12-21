@@ -7,6 +7,7 @@ import type {
   Item,
   NewItem,
 } from '@nod/protocol'
+import { VERSION } from './version.ts'
 
 export class RelayError extends Error {
   constructor(
@@ -54,7 +55,12 @@ export class RelayClient {
   updateSettings = (patch: Partial<HubSettings>) =>
     this.request<HubSettings>('PATCH', '/v1/settings', patch)
 
-  createItem = (item: NewItem) => this.request<CreateItemResponse>('POST', '/v1/items', item)
+  /** Every item carries the CLI version, so the apps can flag an outdated hook. */
+  createItem = (item: NewItem) =>
+    this.request<CreateItemResponse>('POST', '/v1/items', {
+      ...item,
+      session: { ...item.session, cliVersion: VERSION },
+    })
   /** Long-poll until the item leaves "pending" or the server-side timeout hits. */
   waitForItem = (id: string, timeoutSeconds: number) =>
     this.request<Item>(

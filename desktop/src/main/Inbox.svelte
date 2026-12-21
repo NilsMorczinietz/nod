@@ -11,6 +11,7 @@
   import RequestCard from '../components/RequestCard.svelte'
   import { api } from '../lib/api'
   import { clock } from '../lib/clock.svelte'
+  import { outdatedClis } from '../lib/cliVersion'
   import type { HubStore } from '../lib/hub.svelte'
   import { rise } from '../lib/motion'
   import { agentName, answerOf, isOpenQuestion, relativeTime, statusOf } from '../lib/status'
@@ -42,6 +43,7 @@
       projects: new Set(items.map((i) => i.session.project)).size,
     }
   })
+  const outdated = $derived(history ? outdatedClis(history, hub.version, clock.now) : [])
   const selected = $derived(
     focusId
       ? (hub.pending.find((i) => i.id === focusId) ??
@@ -91,6 +93,19 @@
       {/if}
     </p>
   </section>
+
+  {#if outdated.length > 0}
+    <ul class="outdated surface" role="status">
+      {#each outdated as cli (cli.host)}
+        <li class="small">
+          The Nod CLI on {cli.host} is
+          {#if cli.version}<span class="mono">{cli.version}</span>{:else}an older version{/if}, this
+          app is <span class="mono">{hub.version}</span>. Its hooks miss recent fixes. Run
+          <span class="mono">nod update</span> there.
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
   <dl class="stats surface">
     <div>
@@ -185,6 +200,20 @@
     font-weight: 500;
     letter-spacing: -0.02em;
     line-height: 1.1;
+  }
+
+  .outdated {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 14px 20px;
+    list-style: none;
+    box-shadow:
+      inset 3px 0 0 var(--c-waiting),
+      var(--shadow-surface-sm);
+  }
+  .outdated li {
+    margin: 0;
   }
 
   .stats {

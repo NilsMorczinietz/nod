@@ -54,6 +54,8 @@ data class SessionRef(
     val host: String,
     /** Display name of the asking agent ("Claude Code", "Cursor", "Script"); missing = Claude Code. */
     val agent: String? = null,
+    /** Version of the nod CLI that sent the item; missing = a CLI from before the field. */
+    val cliVersion: String? = null,
 ) {
     val agentName: String get() = agentOrDefault(agent)
 }

@@ -58,6 +58,8 @@ answer() { # $1 = resolve body; waits until the hook's request shows up (up to 2
 
 answer '{"decision":"allow","alwaysAllow":true}' & AP=$!; OUT=$(hook "$PERM"); wait $AP
 [[ $(echo "$OUT" | jq_ .hookSpecificOutput.decision.behavior) == allow ]] && pass "allow (+ always rules)"
+CLIV=$(curl -s "$R/v1/items?limit=1" -H "authorization: Bearer $TOK" | jq_ '.items[0].session.cliVersion')
+[[ "$CLIV" == "$($NOD --version)" ]] && pass "items carry the CLI version ($CLIV)" || die "session.cliVersion is '$CLIV'"
 
 answer '{"decision":"deny","message":"nope"}' & AP=$!; OUT=$(hook "$PERM"); wait $AP
 [[ $(echo "$OUT" | jq_ .hookSpecificOutput.decision.message) == nope ]] && pass "deny with message"

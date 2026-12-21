@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The desktop app warns when a machine still runs an older Nod CLI than the app and asks to run
+  `nod update` there. The CLI does not update itself, so an outdated hook used to keep old
+  behaviour unnoticed, such as asking for a reply to a plain status report. Every request now
+  carries the CLI version (`session.cliVersion`); the relay must be updated to keep it.
+
 ## [0.2.9] - 2026-12-21
 
 ### Fixed

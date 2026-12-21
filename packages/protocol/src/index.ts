@@ -39,6 +39,11 @@ export interface SessionRef {
   cwd: string
   /** Hostname of the machine running Claude Code. */
   host: string
+  /**
+   * Version of the nod CLI that sent the item ("0.2.10", or "dev" from source).
+   * Missing when the CLI predates the field; clients use it to flag outdated hooks.
+   */
+  cliVersion?: string
 }
 
 export interface PermissionDetails {

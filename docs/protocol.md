@@ -49,6 +49,11 @@ Errors look like `{ "error": "<code>", "message": "<text>" }`.
 
 Status lifecycle: `pending → resolved | expired | cancelled`; informational items are `info`.
 
+Every item the CLI sends carries `session.cliVersion` (its own version, or `dev` from source).
+Items without it come from a CLI older than 0.2.10. The CLI does not update itself, so the desktop
+app shows a notice when a machine's newest item in the last 14 days comes from a CLI older than
+the app, asking to run `nod update` there.
+
 ## Replies to prose questions
 
 When a turn ends with a question in plain text, the CLI's background Stop hook (`asyncRewake`)
