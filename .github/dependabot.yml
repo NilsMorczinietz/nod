@@ -17,6 +17,11 @@ updates:
   - package-ecosystem: cargo
     directory: /desktop/src-tauri
     schedule: { interval: weekly }
+    ignore:
+      # Must match the windows version Tauri uses: window.hwnd() returns Tauri's HWND type.
+      # Raise it by hand together with Tauri (0.101 broke the build, PR #6).
+      - dependency-name: windows
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
     groups:
       cargo-minor-patch: { update-types: [minor, patch] }
   - package-ecosystem: github-actions
